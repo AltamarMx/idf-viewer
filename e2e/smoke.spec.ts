@@ -522,3 +522,55 @@ test('sun and shadows: the shadow of a tower falls where the sun puts it', async
   expect(westLate, 'west wall in the afternoon sun').toBeGreaterThan((westNoon as number) * 1.3);
   expect(errors).toEqual([]);
 });
+
+test('dependencies: what an object uses and what uses it, and navigation', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openExample(page, 'One zone, uncontrolled');
+  await page.keyboard.press('ControlOrMeta+K');
+  await page.locator('.search-dialog input').fill('zn001:wall001');
+  await expect(page.locator('.search-results')).toContainText('Zn001:Wall001');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.inspector-head h2')).toHaveText('Zn001:Wall001');
+  await page.locator('.inspector-head').getByRole('button', { name: 'dependencies' }).click();
+  await expect(page.getByRole('tab', { name: 'Dependencies' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const deps = page.locator('.deps');
+  await expect(deps.locator('.deps-node.center')).toContainText('Zn001:Wall001');
+  // The wall uses its construction and its zone; with 2 levels, the construction's material.
+  await expect(deps.locator('.deps-node')).toHaveText([
+    /Zn001:Wall001/,
+    /R13WALL\s*Construction/,
+    /ZONE ONE\s*Zone/,
+    /R13LAYER\s*Material:NoMass/,
+  ]);
+  // A click puts the construction at the center: the four walls use it.
+  await deps.getByRole('button', { name: /^R13WALL/ }).click();
+  await expect(page.locator('.inspector-head h2')).toHaveText('R13WALL');
+  await expect(deps.locator('.deps-node.center')).toContainText('R13WALL');
+  await expect(deps.locator('.deps-node', { hasText: 'BuildingSurface:Detailed' })).toHaveCount(4);
+  await deps.getByRole('button', { name: 'Uses: 1 level' }).click();
+  await expect(deps.locator('.deps-node', { hasText: 'R13LAYER' })).toHaveCount(1);
+  await deps.getByRole('button', { name: /Back/ }).click();
+  await expect(page.locator('.inspector-head h2')).toHaveText('Zn001:Wall001');
+  await expect(deps.locator('.deps-node.center')).toContainText('Zn001:Wall001');
+  expect(errors).toEqual([]);
+});
+
+test('dependencies: many users of a class are grouped until opened', async ({ page }) => {
+  await openExample(page, 'House with AirflowNetwork');
+  await page.keyboard.press('ControlOrMeta+K');
+  await page.locator('.search-dialog input').fill('reportsch');
+  await expect(page.locator('.search-results')).toContainText('ReportSch');
+  await page.keyboard.press('Enter');
+  await page.getByRole('tab', { name: 'Dependencies' }).click();
+  const deps = page.locator('.deps');
+  const group = deps.locator('.deps-node.group');
+  await expect(group).toContainText('13 × Output:Variable');
+  await group.click();
+  await expect(deps.locator('.deps-node', { hasText: 'Output:Variable' })).toHaveCount(13);
+  // Objects without a name show their first values.
+  await expect(deps.locator('.deps-node').filter({ hasText: /\* · / }).first()).toBeVisible();
+});

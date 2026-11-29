@@ -5,6 +5,7 @@ import type { WindView } from '../core/airflow/wind';
 import type { ZoneFlows } from '../core/airflow/zoneflows';
 import type { ConstructionRow } from '../core/constructions/constructions';
 import type { OccupancyReport, ZoneRow } from '../core/loads/report';
+import type { DependencyGraph, DependencyOptions } from '../core/model/dependencies';
 import type { WindowInventory } from '../core/openings/windows';
 import type { OutputsView } from '../core/outputs';
 import type { ClassDocs } from '../core/schema/types';
@@ -63,5 +64,6 @@ export interface WorkerApi {
   textView(): Promise<TextView>;
   siteView(): Promise<SiteView>;
   sunView(): Promise<SunView>;
+  dependencies(id: number, options: DependencyOptions): Promise<DependencyGraph | null>;
   outputs(): Promise<OutputsView>;
 }

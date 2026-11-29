@@ -8,10 +8,12 @@ interface Props {
   onSelect: (id: number) => void;
   /** Reports the loaded object so other views can highlight it. */
   onLoaded?: (detail: ObjectDetail | null) => void;
+  /** Opens the dependency graph of this object (B9). */
+  onShowDependencies?: () => void;
 }
 
 /** Object inspector (B2) with references in both directions (B5). */
-export function Inspector({ id, onSelect, onLoaded }: Props) {
+export function Inspector({ id, onSelect, onLoaded, onShowDependencies }: Props) {
   const [detail, setDetail] = useState<ObjectDetail | null>(null);
   const [docs, setDocs] = useState<{ classKey: string; docs: ClassDocs | null } | null>(null);
   const [openNote, setOpenNote] = useState<number | null>(null);
@@ -71,6 +73,14 @@ export function Inspector({ id, onSelect, onLoaded }: Props) {
           >
             {showMemo ? 'hide description' : 'about this class'}
           </button>
+          {onShowDependencies && (
+            <>
+              {' · '}
+              <button type="button" className="link" onClick={onShowDependencies}>
+                dependencies
+              </button>
+            </>
+          )}
         </div>
         {showMemo && <p className="memo">{classDocs?.memo ?? 'No description in the IDD.'}</p>}
         {!detail.known && (

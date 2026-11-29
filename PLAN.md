@@ -254,6 +254,7 @@ La fase de cada feature está en §6.
 - **B4 · Búsqueda global:** por nombre, clase o valor de campo, con atajo Ctrl/⌘+K.
 - **B5 · Referencias cruzadas:** para cada objeto, lo que usa y lo que lo usa, y se puede navegar entre ellos (p. ej. superficie → construcción → materiales). Se basa en `\reference` y `\object-list` del IDD, así que funciona con cualquier clase.
 - **B6 · Vista de texto:** el IDF original con colores de sintaxis, sincronizado con el inspector: un clic en un objeto lleva a su línea y viceversa.
+- **B9 · Grafo de dependencias** *(aprobado el 2026-11-28)*: el objeto elegido al centro, lo que lo usa a la izquierda y lo que usa a la derecha, por niveles, con los objetos muy usados agrupados, las referencias rotas y los objetos sin uso marcados.
 
 ### C. Geometría 3D
 
@@ -373,7 +374,6 @@ La fase de cada feature está en §6.
 
 **A futuro:**
 - K6, archivos recientes, ya aprobado y con la prioridad más baja.
-- B9, grafo de dependencias.
 - L10, Cp calculados con `SurfaceAverageCalculation`.
 - D7, termostatos.
 - G1–G4, todo lo de HVAC: `HVACTemplate`, equipos por zona, diagrama de lazos y nodos.
@@ -782,9 +782,30 @@ Se adelantó a la fase 4 a petición del usuario (2026-11-28).
   - `MinimalShadowing`: EnergyPlus no calcula sombras exteriores, salvo las del remetimiento de ventanas y puertas.
 - `make_oracles.py --annual` ahora también corre `tests/fixtures/sun/` y guarda en `timestep.site` la altura y el acimut del sol en cada timestep. La prueba "solar position against EnergyPlus" los compara (con tolerancia de 0.01°) cuando exista `tests/oracles/Tower.annual.json`.
 
+### Fase 6 · Grafo de dependencias
+
+Se adelantó a la fase 4 a petición del usuario (2026-11-28). No necesita EnergyPlus.
+
+- [x] 6.1 Pestaña Dependencies: el objeto al centro, lo que lo usa a la izquierda y lo que usa a la derecha, por niveles (B9).
+
+**Notas de la fase 6 (cerrada el 2026-11-28):**
+- Pestaña **Dependencies**, entre Text y Constructions. Sigue al objeto elegido en cualquier pestaña, en la búsqueda o en el inspector; el inspector tiene además un enlace "dependencies" que abre la pestaña.
+- Columnas por nivel: el objeto al centro; a la izquierda lo que lo usa (nivel −1), lo que usa a esos (−2)…; a la derecha lo que usa (1), lo que usan esos (2)… "Used by" y "Uses" van de 1 a 3 niveles; al abrir, 2 y 2. Cada objeto aparece una vez por lado, en el primer nivel donde se alcanza. Una pareja interzona aparece a los dos lados, porque cada superficie nombra a la otra.
+- Las flechas van del objeto que nombra al nombrado; al pasar el ratón muestran los campos que hacen la referencia (por ejemplo "Construction Name"). Solo se dibujan entre niveles vecinos; otras referencias entre cajas se ven al poner una de ellas al centro.
+- Cajas con el color de la familia de su grupo del IDD (geometría azul, construcciones café, horarios morado, cargas internas rojo, ventilación y AFN verde azulado, iluminación natural amarillo, sitio y simulación verde, salidas gris, curvas oliva, EMS azul grisáceo, HVAC rosa), con su leyenda. Los objetos sin nombre (`Output:Variable`, por ejemplo) muestran sus dos primeros valores: "* · Zone Mean Air Temperature".
+- Un clic en una caja la pone al centro y la abre en el inspector; "Back" regresa al centro anterior.
+- Más de 10 objetos de una clase en un mismo nivel se juntan en una caja ("13 × Output:Variable") que no se sigue hacia afuera hasta que se abre con un clic.
+- Referencias rotas del lado derecho: caja roja "Not found: …" con la lista de nombres donde se buscó. Los materiales, construcciones, horarios y curvas que nada usa (la misma regla del panel de problemas, H4) llevan la marca "not used".
+- Zoom de 40 % a 100 %. Se dibujan como mucho 400 cajas y lo dice si se corta.
+- Las referencias son las del IDD de la versión del archivo (`\reference` y `\object-list`), las mismas del inspector (B5). Lo que el IDD no declara como referencia no aparece (por ejemplo, nombres dentro de programas EMS).
+- Con `HospitalLowEnergy.idf`, el horario `ALWAYS_ON` (475 usuarios) con 3 niveles por lado tarda 18 ms y queda en 50 cajas.
+- Se propuso dibujarlo con ECharts; se hizo con cajas HTML y flechas SVG, porque así cada caja es un botón (se navega con teclado y se prueba fácil) y no hace falta cargar la librería de gráficas.
+- El mapa de clases (qué clases apuntan a cuáles en todo el archivo) quedó fuera: en archivos grandes es una maraña difícil de leer. Se puede retomar si hace falta.
+- Código: `src/core/model/dependencies.ts` (`dependencyGraph`), `session.dependencies()` y `dependencies()` en el worker; `src/features/dependencies/DependenciesTab.tsx`. Pruebas en `tests/dependencies.test.ts` (niveles, profundidad, grupos, pareja interzona, referencia rota y objeto sin uso) y dos en `e2e/smoke.spec.ts`.
+
 ### A futuro
 
-En este orden: archivos recientes (K6), y luego, según interés, B9, L10, D7 y HVAC (G1–G4).
+En este orden: archivos recientes (K6), y luego, según interés, L10, D7 y HVAC (G1–G4).
 
 ## 7. Riesgos y cómo se cubren
 
@@ -805,9 +826,11 @@ En este orden: archivos recientes (K6), y luego, según interés, B9, L10, D7 y 
 
 ## 9. Dónde vamos (2026-11-28)
 
+**Fase 6 (grafo de dependencias, B9) terminada y publicada** el 2026-11-28: pestaña Dependencies.
+
 **Fase 5 (sol y sombras, C10), adelantada a la 4:** la 5.1 está hecha (2026-11-28): sol con las fórmulas de EnergyPlus, sombras proyectadas como en SketchUp y trayectoria solar, en el botón "Sun and shadows" del 3D. Falta la **5.2, en la computadora con EnergyPlus**: correr `uv run tools/make_oracles.py --annual tests/fixtures/sun/Tower.idf`, revisar que la prueba "solar position against EnergyPlus" pase (hoy se salta), pasar las reglas de la 5.1 a "Notas de la fase 5" y cerrar la fase.
 
-**Publicado** en https://altamarmx.github.io/idf-viewer/: fases 0, 1, 2a, 2b, 2c y 3 terminadas. Pestañas: Summary, 3D, Table, Text, Constructions, Ventilation, Schedules, Loads y Problems. Lo último (2026-11-27): lectura de epJSON (A5), con la que se cerró la fase 2c; aperturas de ventanas en el 3D, al máximo o en una fecha y hora, y gráfica anual de cuándo puede abrir cada ventana del AFN (notas de la fase 2b), diagnóstico de geometría (C8/H5), cierre de las fases 2b y 3, y horarios y cargas por timestep, graficados en escalones (corrección en las notas de la fase 2a). Antes (2026-11-24): vista explotada por zonas y pares interzona en el 3D, y apertura desde una URL (A6).
+**Publicado** en https://altamarmx.github.io/idf-viewer/: fases 0, 1, 2a, 2b, 2c, 3 y 6 terminadas; la 5 a falta de la 5.2. Pestañas: Summary, 3D, Table, Text, Dependencies, Constructions, Ventilation, Schedules, Loads y Problems. Lo último (2026-11-27): lectura de epJSON (A5), con la que se cerró la fase 2c; aperturas de ventanas en el 3D, al máximo o en una fecha y hora, y gráfica anual de cuándo puede abrir cada ventana del AFN (notas de la fase 2b), diagnóstico de geometría (C8/H5), cierre de las fases 2b y 3, y horarios y cargas por timestep, graficados en escalones (corrección en las notas de la fase 2a). Antes (2026-11-24): vista explotada por zonas y pares interzona en el 3D, y apertura desde una URL (A6).
 
 **Fases 2b y 3 cerradas el 2026-11-27** con EnergyPlus 26.2 (ver sus notas): referencias regeneradas, las 3 pruebas que se saltaban ahora comparan, reglas confirmadas o corregidas, y cinco validaciones nuevas del AFN que EnergyPlus exige.
 

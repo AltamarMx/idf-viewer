@@ -26,6 +26,7 @@ const LoadsTab = lazy(() => import('./features/loads/LoadsTab'));
 const VentilationTab = lazy(() => import('./features/ventilation/VentilationTab'));
 const ConstructionsTab = lazy(() => import('./features/constructions/ConstructionsTab'));
 const TextTab = lazy(() => import('./features/text/TextTab'));
+const DependenciesTab = lazy(() => import('./features/dependencies/DependenciesTab'));
 
 type State =
   | { status: 'idle'; error?: string }
@@ -37,6 +38,7 @@ type Tab =
   | '3d'
   | 'table'
   | 'text'
+  | 'dependencies'
   | 'constructions'
   | 'ventilation'
   | 'schedules'
@@ -286,6 +288,9 @@ export function App() {
               <TabButton id="text" current={tab} onSelect={setTab}>
                 Text
               </TabButton>
+              <TabButton id="dependencies" current={tab} onSelect={setTab}>
+                Dependencies
+              </TabButton>
               <TabButton id="constructions" current={tab} onSelect={setTab}>
                 Constructions
               </TabButton>
@@ -345,6 +350,15 @@ export function App() {
                   />
                 </Suspense>
               )}
+              {tab === 'dependencies' && (
+                <Suspense fallback={<div className="content count">Loading…</div>}>
+                  <DependenciesTab
+                    key={summary.fileName}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                  />
+                </Suspense>
+              )}
               {tab === 'constructions' && (
                 <Suspense fallback={<div className="content count">Loading…</div>}>
                   <ConstructionsTab
@@ -394,7 +408,12 @@ export function App() {
           </Panel>
           <Separator className="separator" />
           <Panel defaultSize="28" minSize={220} className="pane">
-            <Inspector id={selectedId} onSelect={setSelectedId} onLoaded={onLoaded} />
+            <Inspector
+              id={selectedId}
+              onSelect={setSelectedId}
+              onLoaded={onLoaded}
+              onShowDependencies={() => setTab('dependencies')}
+            />
           </Panel>
         </Group>
       ) : (

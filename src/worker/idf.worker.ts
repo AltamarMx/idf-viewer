@@ -108,6 +108,9 @@ const api: WorkerApi = {
   async sunView() {
     return current().sunView();
   },
+  async dependencies(id, options) {
+    return current().dependencies(id, options);
+  },
   async outputs() {
     return current().outputs();
   },

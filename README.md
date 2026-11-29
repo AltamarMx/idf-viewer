@@ -17,6 +17,8 @@ It runs entirely in your browser: **your file is never uploaded to any server**.
   Gist do. Your browser downloads it straight from that server.
 - Explorer of classes and objects, with cross-references between objects, and the file as
   written, with syntax colors, in sync with the inspector.
+- Dependency graph: any object at the center, what uses it on the left and what it uses on
+  the right, level by level, with broken references and unused objects marked.
 - Problems panel: broken references, duplicate names, field values checked against the IDD of
   the file's version, materials, constructions, schedules and curves that nothing uses, and
   AirflowNetwork input that EnergyPlus rejects or changes (openings on the wrong surface,

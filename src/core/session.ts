@@ -32,6 +32,11 @@ import {
 import { triangulate } from './geometry/polygon';
 import { type LoadsResult, type LoadType, resolveLoads, zoneSeries } from './loads/loads';
 import { type OccupancyReport, occupancyReport, type ZoneRow, zoneRows } from './loads/report';
+import {
+  type DependencyGraph,
+  type DependencyOptions,
+  dependencyGraph,
+} from './model/dependencies';
 import { type ClassSummary, IdfModel, objectName, summarizeClasses } from './model/model';
 import { buildReferences, type ReferenceIndex } from './model/references';
 import { type WindowInventory, windowInventory } from './openings/windows';
@@ -656,6 +661,16 @@ export class Session {
   }
 
   /** Site location, design days, run periods and holidays (D5). */
+  /** What an object uses and what uses it, as levels around it (B9). */
+  dependencies(id: number, options: DependencyOptions): DependencyGraph | null {
+    const unused = new Set(
+      this.problemList
+        .filter((p) => p.category === 'Unused' && p.objectId !== undefined)
+        .map((p) => p.objectId as number),
+    );
+    return dependencyGraph(this.model, this.schema, this.references, unused, id, options);
+  }
+
   /** Location, shadow settings and run period for the sun of the 3D view (C10). */
   sunView(): SunView {
     return sunView(this.model, this.schema, this.calendar);
