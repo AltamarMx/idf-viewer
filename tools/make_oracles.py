@@ -29,9 +29,10 @@ values used do not depend on the weather) and writes ``<stem>.annual.json``:
 - schedules: hourly value of every schedule;
 - zones: hourly occupants and internal gains of every zone;
 - design days: hourly schedule values on each design day;
-- timestep (only for ``tests/fixtures/schedules/``): schedules and zone series at
-  every zone timestep, to check values that change within the hour, and the opening
-  factor of each AirflowNetwork opening (``surfaces``).
+- timestep (only for ``tests/fixtures/schedules/`` and ``tests/fixtures/sun/``): schedules
+  and zone series at every zone timestep, to check values that change within the hour, the
+  opening factor of each AirflowNetwork opening (``surfaces``) and the solar altitude and
+  azimuth (``site``).
 
 Hourly series are stored as the distinct daily profiles plus one index per day.
 
@@ -375,8 +376,15 @@ ANNUAL_VARIABLES = [
     "Zone Steam Equipment District Heating Steam Rate",
     "Zone Other Equipment Total Heating Rate",
 ]
-# Only at every zone timestep: how much each AirflowNetwork opening opens.
-TIMESTEP_VARIABLES = ["AFN Surface Venting Window or Door Opening Factor"]
+# Only at every zone timestep: how much each AirflowNetwork opening opens, and where the
+# sun is (altitude and azimuth, key "Environment").
+TIMESTEP_VARIABLES = [
+    "AFN Surface Venting Window or Door Opening Factor",
+    "Site Solar Altitude Angle",
+    "Site Solar Azimuth Angle",
+]
+# Folders whose fixtures also keep every timestep (too large for the examples).
+TIMESTEP_FOLDERS = ("schedules", "sun")
 
 
 def object_fields(text: str, start: int, end: int) -> list[str]:
@@ -490,6 +498,8 @@ def read_annual_sql(sql: Path) -> dict:
         for (name, key), values in steps.items():
             if name == "Schedule Value":
                 timestep["schedules"][key] = compress(values, per_day)
+            elif key == "Environment":
+                timestep.setdefault("site", {})[name] = compress(values, per_day)
             elif name in TIMESTEP_VARIABLES:
                 timestep.setdefault("surfaces", {}).setdefault(key, {})[name] = compress(values, per_day)
             else:
@@ -525,8 +535,8 @@ def run_annual(idf: Path, energyplus: Path) -> Path:
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
     text = idf.read_bytes().decode("utf-8", errors="replace")
-    # The schedule fixtures also keep every timestep (too large for the examples).
-    timestep = idf.resolve().parent == ROOT / "tests" / "fixtures" / "schedules"
+    # The schedule and sun fixtures also keep every timestep (too large for the examples).
+    timestep = any(idf.resolve().parent == ROOT / "tests" / "fixtures" / f for f in TIMESTEP_FOLDERS)
     (run_dir / "in.idf").write_text(prepare_annual_input(text, timestep), encoding="utf-8")
     command = [
         str(energyplus / "energyplus"),
@@ -560,7 +570,7 @@ def main(argv: list[str] | None = None) -> int:
     if energyplus is None:
         print("EnergyPlus not found; pass --energyplus.", file=sys.stderr)
         return 1
-    fixtures = ["schedules"] if args.annual else ["geometry", "windows", "ventilation"]
+    fixtures = list(TIMESTEP_FOLDERS) if args.annual else ["geometry", "windows", "ventilation"]
     files = args.files or sorted((ROOT / "examples").glob("*.idf")) + [
         idf
         for folder in fixtures

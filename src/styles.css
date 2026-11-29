@@ -914,10 +914,25 @@ td.severity.info {
   touch-action: none;
 }
 
-.viewer-toolbar {
+/* Toolbar and open panel, stacked; the empty space lets the pointer through to the 3D. */
+.viewer-top {
   position: absolute;
   top: 10px;
   left: 10px;
+  right: 64px;
+  bottom: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.viewer-top > * {
+  pointer-events: auto;
+}
+
+.viewer-toolbar {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -1970,11 +1985,9 @@ table.grid.design-days td.wrap {
 
 /* 3D layers and cuts (C7) */
 .layers-panel {
-  position: absolute;
-  top: 60px;
-  left: 10px;
-  width: min(300px, calc(100% - 20px));
-  max-height: calc(100% - 170px);
+  width: min(300px, 100%);
+  min-height: 0;
+  max-height: 100%;
   overflow: auto;
   display: grid;
   gap: 8px;
@@ -2076,6 +2089,30 @@ table.grid.design-days td.wrap {
 .openings-legend .swatch.closed {
   background: transparent;
   border: 1px dashed var(--text-2);
+}
+
+/* Sun and shadows (C10) */
+.sun-clock {
+  margin-top: -4px;
+  font-size: 12px;
+}
+
+.sun-readout {
+  display: grid;
+  gap: 2px;
+}
+
+.sun-location,
+.sun-note {
+  margin: 0;
+}
+
+.sun-notes {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
 }
 
 .openings-note {

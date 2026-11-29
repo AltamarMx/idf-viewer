@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
+import { dailySun, sunPosition } from '../src/core/solar/sun';
+import { dayNumber } from '../src/features/viewer3d/sunPath';
 
 async function openExample(page: Page, title: string) {
   await page.goto('./');
@@ -426,4 +428,74 @@ test('an example gets a link that reopens it; a local file clears it', async ({ 
   await page.locator('input[type=file]').setInputFiles('tests/fixtures/1ZoneUncontrolled-8.2.idf');
   await expect(page.locator('.file-meta')).toContainText('v8.2');
   await expect(page).toHaveURL(/\/idf-viewer\/$/);
+});
+
+test('sun and shadows: the shadow of a tower falls where the sun puts it', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Lets the test read the brightness of the drawing at points of the model (SceneView.sample).
+  await page.addInitScript(() => {
+    (window as { __idfViewerTest?: boolean }).__idfViewerTest = true;
+  });
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles('tests/fixtures/sun/Tower.idf');
+  await page.getByRole('tab', { name: '3D' }).click();
+  await page.getByRole('button', { name: 'Sun and shadows' }).click();
+  const panel = page.locator('.sun-panel');
+  await expect(panel).toContainText('Golden CO');
+  await panel.getByRole('checkbox', { name: 'Sun path' }).uncheck();
+  await page.getByRole('button', { name: 'Top', exact: true }).click();
+  // Zoom out so that the shadows fit on screen.
+  const canvas = page.locator('.viewer canvas');
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('no canvas');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 400);
+
+  const golden = { latitude: 39.742476, longitude: -105.1786, timeZone: -7 };
+  // Shadows about 10 m long: north at noon, west in the morning, east in the afternoon.
+  for (const [date, month, minutes] of [
+    ['Mar 21', 3, 12 * 60],
+    ['Jun 21', 6, 9 * 60],
+    ['Jun 21', 6, 15 * 60],
+  ] as const) {
+    await panel.getByRole('button', { name: date }).click();
+    await panel.getByRole('slider', { name: 'Time' }).fill(String(minutes));
+    const sun = sunPosition(golden, dailySun(dayNumber(month, 21, false)), minutes / 60);
+    await expect(panel).toContainText(`${sun.altitude.toFixed(1)}° altitude`);
+    // The tower is 4 × 4 × 12 m from (0, 0, 0). The shadow of the center of its roof falls
+    // 12 / tan(altitude) away from its center, opposite to the sun; the shadow is that line
+    // widened by the tower, so it ends at most 2.83 m (half the diagonal) further.
+    const [dx, dy, dz] = sun.direction;
+    const flat = Math.hypot(dx, dy);
+    const length = (12 * flat) / dz;
+    const ux = -dx / flat;
+    const uy = -dy / flat;
+    const along = (d: number, side = 0): [number, number, number] => [
+      2 + ux * d - uy * side,
+      2 + uy * d + ux * side,
+      0,
+    ];
+    const shade = [along(length * 0.5), along(length * 0.95)];
+    const lit = [along(length + 3.5), along(length * 0.6, 5.5), along(length * 0.6, -5.5)];
+    const values = await page.evaluate(
+      async (points) => {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const scene = (window as { __idfScene?: { sample(p: number[][]): (number | null)[] } })
+          .__idfScene;
+        return scene?.sample(points) ?? [];
+      },
+      [...shade, ...lit],
+    );
+    expect(
+      values.every((v) => v !== null),
+      `${date} ${minutes}: all points on screen`,
+    ).toBe(true);
+    const dark = Math.max(...(values.slice(0, 2) as number[]));
+    const bright = Math.min(...(values.slice(2) as number[]));
+    expect(dark, `${date} ${minutes / 60}:00 shade ${values.join(', ')}`).toBeLessThan(
+      bright * 0.8,
+    );
+  }
+  expect(errors).toEqual([]);
 });

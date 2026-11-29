@@ -53,6 +53,7 @@ import type { ClassDocs, Schema } from './schema/types';
 import { type Resolution, resolveVersion } from './schema/version';
 import { type SearchHit, search } from './search';
 import { type SiteView, siteView } from './site';
+import { type SunView, sunView } from './solar/settings';
 import { type BuildingSummary, buildingSummary } from './summary';
 import { iddProblems, unusedProblems } from './validation/idd';
 import { collectProblems, type Problem, type Severity, sortProblems } from './validation/problems';
@@ -655,6 +656,11 @@ export class Session {
   }
 
   /** Site location, design days, run periods and holidays (D5). */
+  /** Location, shadow settings and run period for the sun of the 3D view (C10). */
+  sunView(): SunView {
+    return sunView(this.model, this.schema, this.calendar);
+  }
+
   siteView(): SiteView {
     return siteView(this.model, this.schema, this.references);
   }

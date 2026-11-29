@@ -24,6 +24,7 @@ import {
   zoneCenters,
 } from './explode';
 import { OPENING_COLORS, openingQuads } from './openings';
+import { SunPanel, useSun } from './SunPanel';
 import { SceneView, type ViewName } from './scene';
 
 interface Props {
@@ -276,6 +277,9 @@ export default function Viewer3D({ geometry, selection, onSelect, onClear, dark 
       if (compassRef.current) compassRef.current.style.transform = `rotate(${angle}rad)`;
     };
     viewRef.current = view;
+    // Browser tests set this flag to measure the drawing (shadows, C10).
+    const testWindow = window as { __idfViewerTest?: boolean; __idfScene?: SceneView };
+    if (testWindow.__idfViewerTest) testWindow.__idfScene = view;
     let down: { x: number; y: number } | null = null;
     const canvas = view.renderer.domElement;
     const onDown = (e: PointerEvent) => {
@@ -298,6 +302,10 @@ export default function Viewer3D({ geometry, selection, onSelect, onClear, dark 
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-apply after the scene is rebuilt for new geometry
   useEffect(() => viewRef.current?.setTheme(dark), [dark, geometry]);
+
+  // Sun and shadows (C10), after the scene so that it is applied to each new one.
+  const [sunPanel, setSunPanel] = useState(false);
+  const sun = useSun(viewRef, geometry);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-apply after the scene is rebuilt for new geometry
   useEffect(() => {
@@ -421,353 +429,378 @@ export default function Viewer3D({ geometry, selection, onSelect, onClear, dark 
       <div ref={containerRef} className="viewer-canvas" />
       {error && <div className="notice error viewer-error">{error}</div>}
 
-      <div className="viewer-toolbar">
-        <label>
-          Color by{' '}
-          <select
-            value={mode}
-            onChange={(e) => {
-              setMode(e.target.value as ColorMode);
-              setHidden(new Set());
-            }}
-          >
-            {modes.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="btn-group">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              className="btn small"
-              onClick={() => viewRef.current?.setView(v.id)}
+      {/* The toolbar and, under it, the open panel (the toolbar may take two rows). */}
+      <div className="viewer-top">
+        <div className="viewer-toolbar">
+          <label>
+            Color by{' '}
+            <select
+              value={mode}
+              onChange={(e) => {
+                setMode(e.target.value as ColorMode);
+                setHidden(new Set());
+              }}
             >
-              {v.label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className={`btn small${layersOn ? ' primary' : ''}`}
-          aria-expanded={layers}
-          onClick={() => {
-            setLayers((v) => !v);
-            setOpeningsPanel(false);
-          }}
-        >
-          Layers and cuts
-        </button>
-        {operable && (
+              {modes.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="btn-group">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className="btn small"
+                onClick={() => viewRef.current?.setView(v.id)}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            className={`btn small${showOpenings ? ' primary' : ''}`}
-            aria-expanded={openingsPanel}
+            className={`btn small${layersOn ? ' primary' : ''}`}
+            aria-expanded={layers}
             onClick={() => {
-              if (!openingsPanel && !showOpenings) setShowOpenings(true);
-              setOpeningsPanel((v) => !v);
-              setLayers(false);
+              setLayers((v) => !v);
+              setOpeningsPanel(false);
+              setSunPanel(false);
             }}
           >
-            Openings
+            Layers and cuts
           </button>
-        )}
-      </div>
-
-      {openingsPanel && (
-        <div className="layers-panel openings-panel">
-          <label>
-            <input
-              type="checkbox"
-              checked={showOpenings}
-              onChange={(e) => {
-                setShowOpenings(e.target.checked);
-                if (!e.target.checked) setPlaying(false);
-              }}
-            />{' '}
-            Draw the open part of operable openings
-          </label>
-          <div className="layers-row">
-            <label>
-              <input
-                type="radio"
-                name="openings-when"
-                checked={!timeMode}
-                onChange={() => {
-                  setTimeMode(false);
-                  setPlaying(false);
-                }}
-              />{' '}
-              At their maximum
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="openings-when"
-                checked={timeMode}
-                onChange={() => setTimeMode(true)}
-              />{' '}
-              On a date and time
-            </label>
-          </div>
-          {showOpenings && !openings && <span className="count">Reading the openings…</span>}
-          {timeMode && openings && calendar && (
-            <>
-              <label className="layers-slider">
-                Day
-                <input
-                  type="range"
-                  aria-label="Day"
-                  min={0}
-                  max={Math.max(0, calendar.dates.length - 1)}
-                  value={day}
-                  onChange={(e) => setDay(Number(e.target.value))}
-                />
-                <span className="count">{dayLabel(day, calendar.dates)}</span>
-              </label>
-              <label className="layers-slider">
-                Time
-                <input
-                  type="range"
-                  aria-label="Time"
-                  min={0}
-                  max={perDay - 1}
-                  value={slot}
-                  onChange={(e) => setSlot(Number(e.target.value))}
-                />
-                <span className="count">{timeOfStep(slot, openings.timestepsPerHour)}</span>
-              </label>
-              <div className="openings-play">
-                <button type="button" className="btn small" onClick={() => setPlaying((v) => !v)}>
-                  {playing ? 'Pause' : 'Play the day'}
-                </button>
-                <span className="count openings-step">
-                  {stepLabel(step ?? 0, calendar.dates, openings.timestepsPerHour)}
-                </span>
-              </div>
-            </>
-          )}
-          {openingDraw && (
-            <ul className="openings-legend">
-              <li>
-                <span className="swatch" style={{ background: OPENING_COLORS.open }} />
-                {timeMode ? 'Open' : 'Opens this much'} (Constant control):{' '}
-                {formatInt(openingDraw.counts.open)}
-              </li>
-              <li>
-                <span className="swatch" style={{ background: OPENING_COLORS.may }} />
-                May open, up to what is drawn: {formatInt(openingDraw.counts.may)}
-              </li>
-              <li>
-                <span className="swatch closed" />
-                Closed, not drawn: {formatInt(openingDraw.counts.closed)}
-              </li>
-            </ul>
-          )}
-          <p className="count openings-note">
-            {timeMode
-              ? 'At this timestep: green openings are open as drawn (Constant control, availability schedule above zero); orange ones may open up to what is drawn, depending on the temperatures of the simulation; the rest are closed by their availability schedule or NoVent control.'
-              : 'Each opening at its maximum opening factor, in front of its glass: width × height factors from the start height (detailed opening), width × opening factor (simple and horizontal openings) or the sash turned by factor × 90° about its pivot axis.'}
-            {!geometry.afn.active &&
-              ' EnergyPlus does not run the AirflowNetwork in this file, so none of them opens in the simulation.'}
-          </p>
-        </div>
-      )}
-
-      {layers && (
-        <div className="layers-panel">
-          <div className="layers-row">
-            {kinds.map((k) => (
-              <label key={k.id}>
-                <input
-                  type="checkbox"
-                  checked={!hiddenKinds.has(k.id)}
-                  onChange={() => setHiddenKinds((current) => toggled(current, k.id))}
-                />{' '}
-                {k.label}
-              </label>
-            ))}
-            {geometry.daylightingPoints.length > 0 && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={showPoints}
-                  onChange={(e) => setShowPoints(e.target.checked)}
-                />{' '}
-                Daylighting points ({formatInt(geometry.daylightingPoints.length)})
-              </label>
-            )}
-          </div>
-          <label className="layers-slider">
-            Opacity
-            <input
-              type="range"
-              min={0.15}
-              max={1}
-              step={0.05}
-              value={opacity}
-              onChange={(e) => setOpacity(Number(e.target.value))}
-            />
-            <span className="count">{Math.round(opacity * 100)} %</span>
-          </label>
-          <label className="layers-slider">
-            <input
-              type="checkbox"
-              checked={cut !== null}
-              onChange={(e) => setCut(e.target.checked ? (zLow + zHigh) / 2 : null)}
-            />{' '}
-            Cut at
-            <input
-              type="range"
-              min={zLow}
-              max={zHigh}
-              step={Math.max((zHigh - zLow) / 200, 0.01)}
-              value={cut ?? (zLow + zHigh) / 2}
-              disabled={cut === null}
-              onChange={(e) => setCut(Number(e.target.value))}
-            />
-            <span className="count">{cut === null ? '—' : `${formatNumber(cut)} m`}</span>
-          </label>
-          <div className="layers-explode">
-            <label htmlFor="explode-mode">Separate</label>
-            <select
-              id="explode-mode"
-              value={explodeMode}
-              onChange={(e) => {
-                setExplodeMode(e.target.value as ExplodeMode);
-                setExplode(0);
-              }}
-            >
-              <option value="zones">zones</option>
-              {levels.length > 1 && <option value="floors">floors</option>}
-            </select>
-            <input
-              type="range"
-              aria-label="Separation"
-              min={0}
-              max={
-                explodeMode === 'zones'
-                  ? 1.5
-                  : Math.max(5, Math.ceil(geometry.size[2] / Math.max(levels.length, 1)) * 2)
-              }
-              step={explodeMode === 'zones' ? 0.05 : 0.5}
-              value={explode}
-              onChange={(e) => setExplode(Number(e.target.value))}
-            />
-            <span className="count">
-              {!explode
-                ? 'off'
-                : explodeMode === 'zones'
-                  ? `${Math.round(explode * 100)} %`
-                  : `+${formatNumber(explode)} m`}
-            </span>
-          </div>
-          <div className="layers-pairs">
-            <label title="An arrow from each surface toward the side it faces (its outside)">
-              <input
-                type="checkbox"
-                checked={showNormals}
-                onChange={(e) => setShowNormals(e.target.checked)}
-              />{' '}
-              Normals (outward side)
-            </label>
-          </div>
-          {pairs.length > 0 && (
-            <div className="layers-pairs">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={showPairs}
-                  onChange={(e) => setShowPairs(e.target.checked)}
-                />{' '}
-                Interzone pairs ({formatInt(pairs.length)})
-              </label>
-              {showPairs && (
-                <ul>
-                  <li>
-                    <span className="network-line" style={{ borderColor: PAIR_COLORS.ok }} /> Both
-                    sides name each other: {formatInt(pairCounts.ok)}
-                  </li>
-                  <li>
-                    <span
-                      className="network-line"
-                      style={{ borderColor: PAIR_COLORS['one-way'] }}
-                    />{' '}
-                    The other side names another surface: {formatInt(pairCounts['one-way'])}
-                  </li>
-                  <li>
-                    <span className="network-line" style={{ borderColor: PAIR_COLORS.missing }} />{' '}
-                    The other side does not exist: {formatInt(pairCounts.missing)}
-                  </li>
-                </ul>
-              )}
-            </div>
-          )}
-          {levels.length > 1 && (
-            <fieldset className="layers-list">
-              <legend>Floor levels</legend>
-              {levels.map((l) => (
-                <label key={l}>
-                  <input
-                    type="checkbox"
-                    checked={!hiddenLevels.has(l)}
-                    onChange={() => setHiddenLevels((current) => toggled(current, l))}
-                  />{' '}
-                  {formatNumber(l)} m
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {zoneNames.length > 0 && (
-            <fieldset className="layers-list zones">
-              <legend>
-                Zones{' '}
-                <button type="button" className="link" onClick={() => setHiddenZones(new Set())}>
-                  all
-                </button>{' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => setHiddenZones(new Set(zoneNames.map((z) => z.toLowerCase())))}
-                >
-                  none
-                </button>
-              </legend>
-              {zoneNames.map((z) => (
-                <label key={z}>
-                  <input
-                    type="checkbox"
-                    checked={!hiddenZones.has(z.toLowerCase())}
-                    onChange={() => setHiddenZones((current) => toggled(current, z.toLowerCase()))}
-                  />{' '}
-                  {z}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {layersOn && (
+          {operable && (
             <button
               type="button"
-              className="link"
+              className={`btn small${showOpenings ? ' primary' : ''}`}
+              aria-expanded={openingsPanel}
               onClick={() => {
-                setHiddenKinds(new Set());
-                setShowPairs(false);
-                setShowNormals(false);
-                setHiddenZones(new Set());
-                setHiddenLevels(new Set());
-                setOpacity(1);
-                setCut(null);
-                setExplode(0);
+                if (!openingsPanel && !showOpenings) setShowOpenings(true);
+                setOpeningsPanel((v) => !v);
+                setLayers(false);
+                setSunPanel(false);
               }}
             >
-              Reset layers
+              Openings
             </button>
           )}
+          <button
+            type="button"
+            className={`btn small${sun.active ? ' primary' : ''}`}
+            aria-expanded={sunPanel}
+            onClick={() => {
+              // The first time, turn on the shadows and the sun path.
+              if (!sunPanel && !sun.active) {
+                sun.setSettings((s) => ({ ...s, shadows: true, path: true }));
+              }
+              setSunPanel((v) => !v);
+              setLayers(false);
+              setOpeningsPanel(false);
+            }}
+          >
+            Sun and shadows
+          </button>
         </div>
-      )}
+
+        {sunPanel && <SunPanel sun={sun} onSelect={onSelect} />}
+
+        {openingsPanel && (
+          <div className="layers-panel openings-panel">
+            <label>
+              <input
+                type="checkbox"
+                checked={showOpenings}
+                onChange={(e) => {
+                  setShowOpenings(e.target.checked);
+                  if (!e.target.checked) setPlaying(false);
+                }}
+              />{' '}
+              Draw the open part of operable openings
+            </label>
+            <div className="layers-row">
+              <label>
+                <input
+                  type="radio"
+                  name="openings-when"
+                  checked={!timeMode}
+                  onChange={() => {
+                    setTimeMode(false);
+                    setPlaying(false);
+                  }}
+                />{' '}
+                At their maximum
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="openings-when"
+                  checked={timeMode}
+                  onChange={() => setTimeMode(true)}
+                />{' '}
+                On a date and time
+              </label>
+            </div>
+            {showOpenings && !openings && <span className="count">Reading the openings…</span>}
+            {timeMode && openings && calendar && (
+              <>
+                <label className="layers-slider">
+                  Day
+                  <input
+                    type="range"
+                    aria-label="Day"
+                    min={0}
+                    max={Math.max(0, calendar.dates.length - 1)}
+                    value={day}
+                    onChange={(e) => setDay(Number(e.target.value))}
+                  />
+                  <span className="count">{dayLabel(day, calendar.dates)}</span>
+                </label>
+                <label className="layers-slider">
+                  Time
+                  <input
+                    type="range"
+                    aria-label="Time"
+                    min={0}
+                    max={perDay - 1}
+                    value={slot}
+                    onChange={(e) => setSlot(Number(e.target.value))}
+                  />
+                  <span className="count">{timeOfStep(slot, openings.timestepsPerHour)}</span>
+                </label>
+                <div className="openings-play">
+                  <button type="button" className="btn small" onClick={() => setPlaying((v) => !v)}>
+                    {playing ? 'Pause' : 'Play the day'}
+                  </button>
+                  <span className="count openings-step">
+                    {stepLabel(step ?? 0, calendar.dates, openings.timestepsPerHour)}
+                  </span>
+                </div>
+              </>
+            )}
+            {openingDraw && (
+              <ul className="openings-legend">
+                <li>
+                  <span className="swatch" style={{ background: OPENING_COLORS.open }} />
+                  {timeMode ? 'Open' : 'Opens this much'} (Constant control):{' '}
+                  {formatInt(openingDraw.counts.open)}
+                </li>
+                <li>
+                  <span className="swatch" style={{ background: OPENING_COLORS.may }} />
+                  May open, up to what is drawn: {formatInt(openingDraw.counts.may)}
+                </li>
+                <li>
+                  <span className="swatch closed" />
+                  Closed, not drawn: {formatInt(openingDraw.counts.closed)}
+                </li>
+              </ul>
+            )}
+            <p className="count openings-note">
+              {timeMode
+                ? 'At this timestep: green openings are open as drawn (Constant control, availability schedule above zero); orange ones may open up to what is drawn, depending on the temperatures of the simulation; the rest are closed by their availability schedule or NoVent control.'
+                : 'Each opening at its maximum opening factor, in front of its glass: width × height factors from the start height (detailed opening), width × opening factor (simple and horizontal openings) or the sash turned by factor × 90° about its pivot axis.'}
+              {!geometry.afn.active &&
+                ' EnergyPlus does not run the AirflowNetwork in this file, so none of them opens in the simulation.'}
+            </p>
+          </div>
+        )}
+
+        {layers && (
+          <div className="layers-panel">
+            <div className="layers-row">
+              {kinds.map((k) => (
+                <label key={k.id}>
+                  <input
+                    type="checkbox"
+                    checked={!hiddenKinds.has(k.id)}
+                    onChange={() => setHiddenKinds((current) => toggled(current, k.id))}
+                  />{' '}
+                  {k.label}
+                </label>
+              ))}
+              {geometry.daylightingPoints.length > 0 && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showPoints}
+                    onChange={(e) => setShowPoints(e.target.checked)}
+                  />{' '}
+                  Daylighting points ({formatInt(geometry.daylightingPoints.length)})
+                </label>
+              )}
+            </div>
+            <label className="layers-slider">
+              Opacity
+              <input
+                type="range"
+                min={0.15}
+                max={1}
+                step={0.05}
+                value={opacity}
+                onChange={(e) => setOpacity(Number(e.target.value))}
+              />
+              <span className="count">{Math.round(opacity * 100)} %</span>
+            </label>
+            <label className="layers-slider">
+              <input
+                type="checkbox"
+                checked={cut !== null}
+                onChange={(e) => setCut(e.target.checked ? (zLow + zHigh) / 2 : null)}
+              />{' '}
+              Cut at
+              <input
+                type="range"
+                min={zLow}
+                max={zHigh}
+                step={Math.max((zHigh - zLow) / 200, 0.01)}
+                value={cut ?? (zLow + zHigh) / 2}
+                disabled={cut === null}
+                onChange={(e) => setCut(Number(e.target.value))}
+              />
+              <span className="count">{cut === null ? '—' : `${formatNumber(cut)} m`}</span>
+            </label>
+            <div className="layers-explode">
+              <label htmlFor="explode-mode">Separate</label>
+              <select
+                id="explode-mode"
+                value={explodeMode}
+                onChange={(e) => {
+                  setExplodeMode(e.target.value as ExplodeMode);
+                  setExplode(0);
+                }}
+              >
+                <option value="zones">zones</option>
+                {levels.length > 1 && <option value="floors">floors</option>}
+              </select>
+              <input
+                type="range"
+                aria-label="Separation"
+                min={0}
+                max={
+                  explodeMode === 'zones'
+                    ? 1.5
+                    : Math.max(5, Math.ceil(geometry.size[2] / Math.max(levels.length, 1)) * 2)
+                }
+                step={explodeMode === 'zones' ? 0.05 : 0.5}
+                value={explode}
+                onChange={(e) => setExplode(Number(e.target.value))}
+              />
+              <span className="count">
+                {!explode
+                  ? 'off'
+                  : explodeMode === 'zones'
+                    ? `${Math.round(explode * 100)} %`
+                    : `+${formatNumber(explode)} m`}
+              </span>
+            </div>
+            <div className="layers-pairs">
+              <label title="An arrow from each surface toward the side it faces (its outside)">
+                <input
+                  type="checkbox"
+                  checked={showNormals}
+                  onChange={(e) => setShowNormals(e.target.checked)}
+                />{' '}
+                Normals (outward side)
+              </label>
+            </div>
+            {pairs.length > 0 && (
+              <div className="layers-pairs">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showPairs}
+                    onChange={(e) => setShowPairs(e.target.checked)}
+                  />{' '}
+                  Interzone pairs ({formatInt(pairs.length)})
+                </label>
+                {showPairs && (
+                  <ul>
+                    <li>
+                      <span className="network-line" style={{ borderColor: PAIR_COLORS.ok }} /> Both
+                      sides name each other: {formatInt(pairCounts.ok)}
+                    </li>
+                    <li>
+                      <span
+                        className="network-line"
+                        style={{ borderColor: PAIR_COLORS['one-way'] }}
+                      />{' '}
+                      The other side names another surface: {formatInt(pairCounts['one-way'])}
+                    </li>
+                    <li>
+                      <span className="network-line" style={{ borderColor: PAIR_COLORS.missing }} />{' '}
+                      The other side does not exist: {formatInt(pairCounts.missing)}
+                    </li>
+                  </ul>
+                )}
+              </div>
+            )}
+            {levels.length > 1 && (
+              <fieldset className="layers-list">
+                <legend>Floor levels</legend>
+                {levels.map((l) => (
+                  <label key={l}>
+                    <input
+                      type="checkbox"
+                      checked={!hiddenLevels.has(l)}
+                      onChange={() => setHiddenLevels((current) => toggled(current, l))}
+                    />{' '}
+                    {formatNumber(l)} m
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {zoneNames.length > 0 && (
+              <fieldset className="layers-list zones">
+                <legend>
+                  Zones{' '}
+                  <button type="button" className="link" onClick={() => setHiddenZones(new Set())}>
+                    all
+                  </button>{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => setHiddenZones(new Set(zoneNames.map((z) => z.toLowerCase())))}
+                  >
+                    none
+                  </button>
+                </legend>
+                {zoneNames.map((z) => (
+                  <label key={z}>
+                    <input
+                      type="checkbox"
+                      checked={!hiddenZones.has(z.toLowerCase())}
+                      onChange={() =>
+                        setHiddenZones((current) => toggled(current, z.toLowerCase()))
+                      }
+                    />{' '}
+                    {z}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {layersOn && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setHiddenKinds(new Set());
+                  setShowPairs(false);
+                  setShowNormals(false);
+                  setHiddenZones(new Set());
+                  setHiddenLevels(new Set());
+                  setOpacity(1);
+                  setCut(null);
+                  setExplode(0);
+                }}
+              >
+                Reset layers
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       <svg
         ref={compassRef}

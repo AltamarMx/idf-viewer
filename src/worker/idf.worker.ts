@@ -105,6 +105,9 @@ const api: WorkerApi = {
   async siteView() {
     return current().siteView();
   },
+  async sunView() {
+    return current().sunView();
+  },
   async outputs() {
     return current().outputs();
   },

@@ -30,6 +30,9 @@ It runs entirely in your browser: **your file is never uploaded to any server**.
   transparency, a horizontal cut, floors pulled apart, daylighting reference points, surface
   normals, a view of the geometry problems and the open part of operable AirflowNetwork
   openings, at their maximum or on a date and time.
+- Sun and shadows: the sun of any date and time at the file's location, placed with
+  EnergyPlus' own solar formulas, the shadows it casts on the model and on the ground, and
+  the sun path diagram, with notes on how EnergyPlus treats those shadows in the simulation.
 - Constructions: a cross-section of the layers, from outside to inside and to scale, with the
   properties of each material as written in the file, and where each construction is used.
 - Schedules, internal loads and occupancy over the year, per zone, at every timestep.

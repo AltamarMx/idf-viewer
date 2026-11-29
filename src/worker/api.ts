@@ -26,6 +26,7 @@ import type {
   ZoneScheduleEntry,
 } from '../core/session';
 import type { SiteView } from '../core/site';
+import type { SunView } from '../core/solar/settings';
 import type { BuildingSummary } from '../core/summary';
 import type { Problem } from '../core/validation/problems';
 
@@ -61,5 +62,6 @@ export interface WorkerApi {
   constructions(): Promise<ConstructionRow[]>;
   textView(): Promise<TextView>;
   siteView(): Promise<SiteView>;
+  sunView(): Promise<SunView>;
   outputs(): Promise<OutputsView>;
 }

@@ -1,0 +1,103 @@
+! A 4 x 4 x 12 m tower in Golden, Colorado (the location of the NREL SPA test case), for the
+! sun of the 3D view (C10): EnergyPlus' solar altitude and azimuth at every timestep, and a
+! shadow with a known length and direction on the ground. Site:Location keeps its location
+! with any weather file, so the annual run with another weather file uses this one.
+
+  Version,26.2;
+
+  Timestep,4;
+
+  Building,
+    Sun Tower,               !- Name
+    0,                       !- North Axis {deg}
+    Suburbs,                 !- Terrain
+    0.04,                    !- Loads Convergence Tolerance Value {W}
+    0.4,                     !- Temperature Convergence Tolerance Value {deltaC}
+    FullExterior,            !- Solar Distribution
+    25,                      !- Maximum Number of Warmup Days
+    6;                       !- Minimum Number of Warmup Days
+
+  SimulationControl,
+    No,                      !- Do Zone Sizing Calculation
+    No,                      !- Do System Sizing Calculation
+    No,                      !- Do Plant Sizing Calculation
+    No,                      !- Run Simulation for Sizing Periods
+    Yes,                     !- Run Simulation for Weather File Run Periods
+    No,                      !- Do HVAC Sizing Simulation for Sizing Periods
+    1;                       !- Maximum Number of HVAC Sizing Simulation Passes
+
+  RunPeriod,
+    Year,                    !- Name
+    1,                       !- Begin Month
+    1,                       !- Begin Day of Month
+    ,                        !- Begin Year
+    12,                      !- End Month
+    31,                      !- End Day of Month
+    ,                        !- End Year
+    Sunday,                  !- Day of Week for Start Day
+    No,                      !- Use Weather File Holidays and Special Days
+    No,                      !- Use Weather File Daylight Saving Period
+    No,                      !- Apply Weekend Holiday Rule
+    No,                      !- Use Weather File Rain Indicators
+    No;                      !- Use Weather File Snow Indicators
+
+  RunPeriodControl:DaylightSavingTime,
+    2nd Sunday in March,     !- Start Date
+    1st Sunday in November;  !- End Date
+
+  Site:Location,
+    Golden CO,               !- Name
+    39.742476,               !- Latitude {deg}
+    -105.1786,               !- Longitude {deg}
+    -7,                      !- Time Zone {hr}
+    1830.14,                 !- Elevation {m}
+    Yes;                     !- Keep Site Location Information
+
+  ShadowCalculation,
+    PolygonClipping,         !- Shading Calculation Method
+    Periodic,                !- Shading Calculation Update Frequency Method
+    20;                      !- Shading Calculation Update Frequency
+
+  GlobalGeometryRules,
+    UpperLeftCorner,         !- Starting Vertex Position
+    Counterclockwise,        !- Vertex Entry Direction
+    World;                   !- Coordinate System
+
+  Material:NoMass,
+    R2,                      !- Name
+    Rough,                   !- Roughness
+    2,                       !- Thermal Resistance {m2-K/W}
+    0.9,                     !- Thermal Absorptance
+    0.7,                     !- Solar Absorptance
+    0.7;                     !- Visible Absorptance
+
+  Construction,
+    Envelope,                !- Name
+    R2;                      !- Outside Layer
+
+  Zone,
+    Tower;                   !- Name
+
+  BuildingSurface:Detailed,
+    Tower South,Wall,Envelope,Tower,,Outdoors,,SunExposed,WindExposed,,4,
+    0,0,12, 0,0,0, 4,0,0, 4,0,12;
+
+  BuildingSurface:Detailed,
+    Tower East,Wall,Envelope,Tower,,Outdoors,,SunExposed,WindExposed,,4,
+    4,0,12, 4,0,0, 4,4,0, 4,4,12;
+
+  BuildingSurface:Detailed,
+    Tower North,Wall,Envelope,Tower,,Outdoors,,SunExposed,WindExposed,,4,
+    4,4,12, 4,4,0, 0,4,0, 0,4,12;
+
+  BuildingSurface:Detailed,
+    Tower West,Wall,Envelope,Tower,,Outdoors,,SunExposed,WindExposed,,4,
+    0,4,12, 0,4,0, 0,0,0, 0,0,12;
+
+  BuildingSurface:Detailed,
+    Tower Roof,Roof,Envelope,Tower,,Outdoors,,SunExposed,WindExposed,,4,
+    0,4,12, 0,0,12, 4,0,12, 4,4,12;
+
+  BuildingSurface:Detailed,
+    Tower Floor,Floor,Envelope,Tower,,Ground,,NoSun,NoWind,,4,
+    0,0,0, 0,4,0, 4,4,0, 4,0,0;

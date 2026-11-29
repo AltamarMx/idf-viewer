@@ -266,6 +266,11 @@ La fase de cada feature está en §6.
 - **C7 · Capas y cortes:** mostrar u ocultar por zona, por nivel, sombreados o ventanas; transparencia; corte horizontal para ver el interior; vista explotada por pisos.
 - **C8 · Diagnóstico visual de geometría:** normales para detectar superficies invertidas, superficies no planas o degeneradas, ventanas fuera de su muro, pares interzona inconsistentes y zonas no cerradas.
 - **C9 · Elementos adicionales:** `Daylighting:ReferencePoint` y `Space` (9.6+).
+- **C10 · Sol y sombras** *(cualitativo, como SketchUp; aprobado el 2026-11-28)*:
+  - el sol de una fecha y hora en la ubicación de `Site:Location`, con las fórmulas de EnergyPlus;
+  - sombras proyectadas sobre el modelo y sobre el suelo con *shadow mapping* de la tarjeta gráfica, la técnica de SketchUp; no se calcula la fracción soleada;
+  - trayectoria solar alrededor del modelo: arcos del día 21 de cada mes y líneas de cada hora;
+  - notas de cómo trata EnergyPlus esas sombras: `MinimalShadowing`, el sol promediado de `ShadowCalculation` y la ubicación del archivo de clima.
 - **C12 · Visor de condiciones de frontera** *(paleta de OpenStudio/FloorspaceJS)*:
   - colorea cada superficie según su `Outside Boundary Condition`: `Outdoors`, `Ground`, `Surface`, `Zone`, `Adiabatic`, `Foundation`, `OtherSideCoefficients`, `OtherSideConditionsModel`, `GroundSlabPreprocessor*`, `GroundBasementPreprocessor*` y `GroundFCfactorMethod`;
   - usa los mismos colores que OpenStudio: azules para `Outdoors` (uno distinto según la exposición al sol y al viento), verde para `Surface`, rojo para `Adiabatic` y tonos tierra para `Ground`; los valores exactos se toman del código fuente de OpenStudio;
@@ -369,7 +374,6 @@ La fase de cada feature está en §6.
 **A futuro:**
 - K6, archivos recientes, ya aprobado y con la prioridad más baja.
 - B9, grafo de dependencias.
-- C10, trayectoria solar y sombras.
 - L10, Cp calculados con `SurfaceAverageCalculation`.
 - D7, termostatos.
 - G1–G4, todo lo de HVAC: `HVACTemplate`, equipos por zona, diagrama de lazos y nodos.
@@ -738,9 +742,44 @@ Cada fase termina con una publicación en https://altamarmx.github.io/idf-viewer
 
 - [ ] 4.1 PWA con vite-plugin-pwa: manifiesto, íconos, funcionamiento sin conexión y apertura de `.idf` con doble clic (K5). Hay que decidir si al instalar se descargan todos los esquemas o solo los de las versiones que se vayan abriendo.
 
+### Fase 5 · Sol y sombras
+
+Se adelantó a la fase 4 a petición del usuario (2026-11-28).
+
+- [x] 5.1 Posición del sol con las fórmulas de EnergyPlus, sombras proyectadas en el 3D y trayectoria solar (C10).
+- [ ] 5.2 Comparar la altura y el acimut del sol con los que reporta EnergyPlus (`make_oracles.py --annual tests/fixtures/sun/Tower.idf` en la computadora con EnergyPlus).
+
+**Avance de la fase 5 (se completa al cerrar la fase):**
+- 5.1 (2026-11-28): botón **Sun and shadows** en la vista 3D.
+  - Casillas Shadows, Ground y Sun path. Al abrir el panel por primera vez se encienden las sombras y la trayectoria.
+  - Fecha con un deslizador y botones para el 21 de marzo, junio, septiembre y diciembre; hora en pasos de 10 minutos; "Play the day" recorre el día de la salida a la puesta del sol. Al abrir el panel empieza en la fecha de hoy a las 12:00.
+  - La hora es la estándar local, como en EnergyPlus; si ese día tiene horario de verano (`RunPeriodControl:DaylightSavingTime`), se muestra también la hora del reloj.
+  - Muestra la altura y el acimut del sol (en sentido horario desde el norte), la salida y la puesta del sol, y `Site:Location` con un enlace al inspector.
+  - **Sombras:** la luz del sol con *shadow mapping* de three.js, como SketchUp. Todas las superficies opacas hacen sombra y la reciben; las ventanas la reciben pero no la hacen, porque son vidrio. Los sombreados delgados hacen sombra por las dos caras. Lo que se oculta con las capas o la leyenda no hace sombra. La vista del sol se ajusta al modelo y a su sombra en el suelo, para que los bordes salgan nítidos. Con el sol bajo el horizonte todo queda en sombra.
+  - **Suelo:** un cuadrado que recibe las sombras, de 2.5 veces la diagonal del modelo de lado (mínimo 30 m), a z = 0 si el modelo llega ahí (un sótano queda debajo) o bajo el punto más bajo del modelo. En lugar de la cuadrícula.
+  - **Trayectoria solar:** domo con radio de 1.3 veces la mitad de la diagonal del modelo, centrado en el suelo. Tiene los arcos del día 21 de cada mes, una línea por hora (la figura de ocho que traza el sol a esa hora durante el año), el arco del día elegido, el sol, el horizonte con marcas cada 10° y los puntos cardinales. Las horas se escriben sobre el arco del equinoccio, donde quedan a 15° entre sí; las horas que solo existen en verano, sobre el arco del solsticio de verano.
+  - Notas del panel: `Building` con `MinimalShadowing`; `ShadowCalculation` con `Scheduled` o `Imported`; con `Periodic`, qué días promedia EnergyPlus para la fecha elegida y cuántos grados más alto o más bajo queda su sol al mediodía; con `Timestep`, que usa el sol de cada día; y cuándo usa EnergyPlus la ubicación del archivo de clima.
+  - Sin `Site:Location` no se puede colocar el sol y el panel lo dice.
+  - La barra del 3D y el panel abierto quedan en una columna: si la barra ocupa dos filas, el panel baja (antes la tapaba).
+  - Con `HospitalLowEnergy.idf`, un cuadro con sombras tarda unos 6 ms.
+  - Código: `src/core/solar/sun.ts` (sol), `src/core/solar/settings.ts` (`sunView`: ubicación, `Building`, `ShadowCalculation` y periodo de simulación), `src/features/viewer3d/sunPath.ts` (trayectoria), `SunPanel.tsx` y `scene.ts` (`setSun`, `setSunPath`).
+  - Pruebas: `tests/sun.test.ts` y, en `e2e/smoke.spec.ts`, "sun and shadows". La prueba en navegador coloca el sol en tres fechas y horas y lee el brillo de la imagen en puntos del suelo. Por ejemplo: a las 12:00 del 21 de marzo, la sombra de la torre de 12 m debe medir 12 / tan(50.2°) = 10 m hacia el norte; los puntos sobre la sombra deben verse oscuros y los de más allá de su punta y a sus lados, claros. Se comprobó que la prueba falla si se invierte el este y el oeste del sol.
+  - Archivo de prueba `tests/fixtures/sun/Tower.idf` (ver su README).
+- Reglas usadas en 5.1 (del código fuente de EnergyPlus 26.2, `WeatherManager.cc` y `SolarShading.cc`; la posición del sol, **pendiente de confirmar** con EnergyPlus en la 5.2):
+  - Declinación y ecuación del tiempo: series de Fourier de `CalculateDailySolarCoefficients` (SUN3), con el día del año (1 = 1 de enero; en año bisiesto cuenta el 29 de febrero) como ángulo 2π·día/366. Vienen de BLAST y TARP, con datos de Threlkeld (1970).
+  - Ángulo horario: 15 × (12 − (hora + ecuación del tiempo)) + (15 × zona horaria − longitud), en hora estándar. El horario de verano no mueve el sol.
+  - EnergyPlus reporta el sol al final de cada timestep (a la mitad de la hora si hay un timestep por hora).
+  - Sin refracción: la salida y la puesta del sol son cuando el centro del sol cruza el horizonte.
+  - Comparado con el algoritmo SPA del NREL en su caso de prueba (Golden, Colorado, 17 de octubre de 2003, 12:30:30): la fórmula de EnergyPlus pone el sol 0.33° más alto (su declinación está desfasada como un día) y el acimut difiere 0.02°. En un muro de 3 m eso mueve la sombra unos 4 cm.
+  - **Sombras en la simulación:** con `ShadowCalculation` "Periodic" (el valor por omisión, cada 20 días), EnergyPlus calcula las sombras de cada periodo con el promedio de la declinación y de la ecuación del tiempo de sus días. Los periodos empiezan el primer día del periodo de simulación, y el último se corta al final. Con un periodo que empieza el 1 de enero, el 21 de marzo usa el sol promedio del 2 al 21 de marzo: al mediodía queda 3.7° más bajo que el real. El visor dibuja el sol real de la fecha y lo explica en la nota.
+  - **Ubicación:** en los periodos con archivo de clima, EnergyPlus usa la ubicación del clima si difiere de `Site:Location` en más de 1° de latitud o longitud, en la zona horaria o en más de 10 % de la elevación, salvo que `Site:Location` tenga "Keep Site Location Information" = Yes (26.2).
+  - `ShadowCalculation` de 8.0 a 9.2: "Calculation Method" (AverageOverDaysInFrequency o TimestepFrequency) y "Calculation Frequency"; desde 8.9, "External Shading Calculation Method" (ScheduledShading o ImportedShading). Desde 9.3: "Shading Calculation Method" y "Shading Calculation Update Frequency Method". Una frecuencia de 0 o menos es 20; arriba de 31 EnergyPlus solo avisa.
+  - `MinimalShadowing`: EnergyPlus no calcula sombras exteriores, salvo las del remetimiento de ventanas y puertas.
+- `make_oracles.py --annual` ahora también corre `tests/fixtures/sun/` y guarda en `timestep.site` la altura y el acimut del sol en cada timestep. La prueba "solar position against EnergyPlus" los compara (con tolerancia de 0.01°) cuando exista `tests/oracles/Tower.annual.json`.
+
 ### A futuro
 
-En este orden: archivos recientes (K6), y luego, según interés, B9, C10, L10, D7 y HVAC (G1–G4).
+En este orden: archivos recientes (K6), y luego, según interés, B9, L10, D7 y HVAC (G1–G4).
 
 ## 7. Riesgos y cómo se cubren
 
@@ -759,15 +798,18 @@ En este orden: archivos recientes (K6), y luego, según interés, B9, C10, L10, 
 
 - …
 
-## 9. Dónde vamos (2026-11-27, tarde)
+## 9. Dónde vamos (2026-11-28)
+
+**Fase 5 (sol y sombras, C10), adelantada a la 4:** la 5.1 está hecha (2026-11-28): sol con las fórmulas de EnergyPlus, sombras proyectadas como en SketchUp y trayectoria solar, en el botón "Sun and shadows" del 3D. Falta la **5.2, en la computadora con EnergyPlus**: correr `uv run tools/make_oracles.py --annual tests/fixtures/sun/Tower.idf`, revisar que la prueba "solar position against EnergyPlus" pase (hoy se salta), pasar las reglas de la 5.1 a "Notas de la fase 5" y cerrar la fase.
 
 **Publicado** en https://altamarmx.github.io/idf-viewer/: fases 0, 1, 2a, 2b, 2c y 3 terminadas. Pestañas: Summary, 3D, Table, Text, Constructions, Ventilation, Schedules, Loads y Problems. Lo último (2026-11-27): lectura de epJSON (A5), con la que se cerró la fase 2c; aperturas de ventanas en el 3D, al máximo o en una fecha y hora, y gráfica anual de cuándo puede abrir cada ventana del AFN (notas de la fase 2b), diagnóstico de geometría (C8/H5), cierre de las fases 2b y 3, y horarios y cargas por timestep, graficados en escalones (corrección en las notas de la fase 2a). Antes (2026-11-24): vista explotada por zonas y pares interzona en el 3D, y apertura desde una URL (A6).
 
 **Fases 2b y 3 cerradas el 2026-11-27** con EnergyPlus 26.2 (ver sus notas): referencias regeneradas, las 3 pruebas que se saltaban ahora comparan, reglas confirmadas o corregidas, y cinco validaciones nuevas del AFN que EnergyPlus exige.
 
-Lo que sigue (EnergyPlus 26.2 ya está en esta computadora):
+Lo que sigue:
 
-1. **Fase 4 (instalable):** no necesita EnergyPlus. Antes de empezar hay que decidir si al instalar se descargan los esquemas de las 27 versiones (unos MB más, una sola vez) o solo los de las versiones que se vayan abriendo.
+1. **Cerrar la fase 5** (5.2, en la computadora con EnergyPlus 26.2; ver arriba).
+2. **Fase 4 (instalable):** no necesita EnergyPlus. Antes de empezar hay que decidir si al instalar se descargan los esquemas de las 27 versiones (unos MB más, una sola vez) o solo los de las versiones que se vayan abriendo.
 
 **Pendiente menor:** la rama de desarrollo de EnergyPlus ya está en la versión 27.1. Hoy el visor la abre con el esquema de 26.2 y lo avisa. Cuando salga la 27.1 oficial, instalarla y correr `tools/fetch_idds.py` y `tools/idd2json.py`.
 
@@ -798,4 +840,4 @@ tests/oracles/1ra_Airflow*
 
 No hace falta descargar nada de EnergyPlus para trabajar: los esquemas (`public/schemas/`) y las referencias (`tests/oracles/`) ya están en el repositorio. **EnergyPlus 26.2** solo se necesita para regenerar referencias (`tools/make_oracles.py`) o esquemas (`tools/fetch_idds.py` y `tools/idd2json.py`). Los scripts lo buscan en `/Applications/EnergyPlus-*`; en otra ubicación se indica con `--energyplus`.
 
-La conversación con Claude y sus notas se quedan en la computadora anterior. Lo necesario para continuar está en este archivo y en `CLAUDE.md`, que Claude Code lee al abrir la carpeta. Para retomar, abre Claude Code en la carpeta del proyecto y pide seguir con el cierre de la fase 2b.
+La conversación con Claude y sus notas se quedan en la computadora anterior. Lo necesario para continuar está en este archivo y en `CLAUDE.md`, que Claude Code lee al abrir la carpeta. Para retomar, abre Claude Code en la carpeta del proyecto y pregunta en qué vamos.
