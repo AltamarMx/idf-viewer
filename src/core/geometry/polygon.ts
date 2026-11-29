@@ -62,23 +62,41 @@ export function azimuthTilt(vs: Vec3[]): { azimuth: number; tilt: number } {
   return { azimuth: wrapDegrees(toDeg(Math.atan2(e[1], -e[0]))), tilt };
 }
 
-/** Triangle indices of a planar polygon, concave or not. */
+/**
+ * Triangle indices of a planar polygon, concave or not, each triangle counterclockwise seen
+ * from the side `normal` points to (outside), so that the 3D view lights its outer face.
+ */
 export function triangulate(vs: Vec3[], normal: Vec3 = unitNormal(vs)): number[] {
   if (vs.length < 3) return [];
-  if (vs.length === 3) return [0, 1, 2];
-  // Project on the plane where the polygon is largest.
-  const ax = Math.abs(normal[0]);
-  const ay = Math.abs(normal[1]);
-  const az = Math.abs(normal[2]);
-  const [i, j] = az >= ax && az >= ay ? [0, 1] : ax >= ay ? [1, 2] : [2, 0];
-  const flat: number[] = [];
-  for (const v of vs) flat.push(v[i] as number, v[j] as number);
-  const indices = earcut(flat);
-  if (indices.length > 0) return indices;
-  // Degenerate polygon: fall back to a fan so that it is still visible.
-  const fan: number[] = [];
-  for (let k = 1; k < vs.length - 1; k++) fan.push(0, k, k + 1);
-  return fan;
+  let indices: number[];
+  if (vs.length === 3) indices = [0, 1, 2];
+  else {
+    // Project on the plane where the polygon is largest. The projection mirrors the polygon
+    // when the normal points the negative way (south, west, down), so the triangles' turn is
+    // fixed below.
+    const ax = Math.abs(normal[0]);
+    const ay = Math.abs(normal[1]);
+    const az = Math.abs(normal[2]);
+    const [i, j] = az >= ax && az >= ay ? [0, 1] : ax >= ay ? [1, 2] : [2, 0];
+    const flat: number[] = [];
+    for (const v of vs) flat.push(v[i] as number, v[j] as number);
+    indices = earcut(flat);
+    if (indices.length === 0) {
+      // Degenerate polygon: fall back to a fan so that it is still visible.
+      for (let k = 1; k < vs.length - 1; k++) indices.push(0, k, k + 1);
+    }
+  }
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const a = vs[indices[t] as number] as Vec3;
+    const b = vs[indices[t + 1] as number] as Vec3;
+    const c = vs[indices[t + 2] as number] as Vec3;
+    if (dot(cross(sub(b, a), sub(c, a)), normal) < 0) {
+      const second = indices[t + 1] as number;
+      indices[t + 1] = indices[t + 2] as number;
+      indices[t + 2] = second;
+    }
+  }
+  return indices;
 }
 
 /** Signed volume enclosed by polygons with outward normals (divergence theorem). */

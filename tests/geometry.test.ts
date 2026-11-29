@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildGeometry } from '../src/core/geometry/build';
+import { cross, dot, sub, type Vec3 } from '../src/core/geometry/polygon';
 import { openFile } from '../src/core/session';
 import { diskSchemaLoader, fileBuffer, ROOT } from './helpers';
 
@@ -155,4 +156,36 @@ describe('envelope by orientation (D2)', () => {
       }
     },
   );
+});
+
+describe('triangles for drawing', () => {
+  // The 3D view lights the face a triangle shows counterclockwise; it must be the outer one,
+  // or walls facing south, west or down never receive the sun (C10).
+  it.each([
+    'tests/fixtures/sun/Tower.idf',
+    'examples/AirflowNetwork_MultiZone_House.idf',
+    'examples/4ZoneWithShading_Simple_1.idf',
+    'examples/5ZoneAirCooledWithSpaces.idf',
+    'tests/fixtures/geometry/RotatedRelative.idf',
+    'tests/fixtures/geometry/ClockwiseLowerLeft.idf',
+  ])('every triangle of %s faces the way its surface does', async (path) => {
+    const session = await openFile({ name: path, buffer: fileBuffer(path) }, loader);
+    const wrong: string[] = [];
+    for (const s of session.geometryView().surfaces) {
+      const p = (k: number): Vec3 => {
+        const i = s.triangles[k] as number;
+        return [
+          s.positions[i * 3] as number,
+          s.positions[i * 3 + 1] as number,
+          s.positions[i * 3 + 2] as number,
+        ];
+      };
+      for (let t = 0; t < s.triangles.length; t += 3) {
+        const a = p(t);
+        const turn = cross(sub(p(t + 1), a), sub(p(t + 2), a));
+        if (dot(turn, s.normal) < 0) wrong.push(s.name);
+      }
+    }
+    expect([...new Set(wrong)]).toEqual([]);
+  });
 });

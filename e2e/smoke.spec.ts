@@ -497,5 +497,28 @@ test('sun and shadows: the shadow of a tower falls where the sun puts it', async
       bright * 0.8,
     );
   }
+
+  // The walls facing the sun are lit: from the south-west, the south wall is brighter at noon
+  // than late in the afternoon, and the west wall the other way round.
+  await page.getByRole('button', { name: 'Iso', exact: true }).click();
+  const walls = async (minutes: number) => {
+    await panel.getByRole('slider', { name: 'Time' }).fill(String(minutes));
+    await expect(panel.locator('.layers-slider').nth(1)).toContainText(`${minutes / 60}:00`);
+    return page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const scene = (window as { __idfScene?: { sample(p: number[][]): (number | null)[] } })
+        .__idfScene;
+      // Centers of the south and west walls, a little outside them.
+      return (scene?.sample([
+        [2, -0.05, 6],
+        [-0.05, 2, 6],
+      ]) ?? []) as number[];
+    });
+  };
+  await panel.getByRole('button', { name: 'Mar 21' }).click();
+  const [southNoon, westNoon] = await walls(12 * 60);
+  const [southLate, westLate] = await walls(17 * 60);
+  expect(southNoon, 'south wall in the noon sun').toBeGreaterThan((southLate as number) * 1.3);
+  expect(westLate, 'west wall in the afternoon sun').toBeGreaterThan((westNoon as number) * 1.3);
   expect(errors).toEqual([]);
 });

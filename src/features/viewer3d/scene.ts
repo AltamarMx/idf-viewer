@@ -28,8 +28,8 @@ const GLASS_OFFSET = 0.02;
 const PLAIN_SKY = 2.4;
 const PLAIN_HEADLIGHT = 1;
 /** Sun lighting (C10): less sky light, so that shade reads as shade, and the sun. */
-const SUN_SKY = 1.35;
-const SUN_INTENSITY = 1.9;
+const SUN_SKY = 1.0;
+const SUN_INTENSITY = 2.6;
 
 const THEME = {
   light: { ground: '#d5dadf', label: '#4a545e', hour: '#8a939c', month: '#e8890c' },
